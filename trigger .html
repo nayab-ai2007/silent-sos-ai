@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculator</title>
+    <style>
+        body { background: #000; color: #fff; font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .calc { width: 300px; }
+        .display { background: #222; padding: 20px; text-align: right; font-size: 2em; margin-bottom: 10px; border-radius: 8px; overflow: hidden; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+        button { padding: 20px; font-size: 1.2em; border: none; border-radius: 8px; background: #333; color: white; }
+        .eq { background: orange; }
+        #stealth { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 999; }
+    </style>
+</head>
+<body>
+    <div id="stealth"></div>
+    <div class="calc">
+        <div class="display" id="disp">0</div>
+        <div class="grid">
+            <button onclick="add('7')">7</button><button onclick="add('8')">8</button><button onclick="add('9')">9</button><button onclick="add('/')">/</button>
+            <button onclick="add('4')">4</button><button onclick="add('5')">5</button><button onclick="add('6')">6</button><button onclick="add('*')">*</button>
+            <button onclick="add('1')">1</button><button onclick="add('2')">2</button><button onclick="add('3')">3</button><button onclick="add('-')">-</button>
+            <button onclick="add('0')">0</button><button onclick="clr()">C</button><button class="eq" onclick="triggerCheck()">=</button><button onclick="add('+')">+</button>
+        </div>
+    </div>
+
+    <script>
+        let tapCount = 0;
+        function add(v) { const d = document.getElementById('disp'); d.innerText = d.innerText === '0' ? v : d.innerText + v; }
+        function clr() { document.getElementById('disp').innerText = '0'; }
+
+        function triggerCheck() {
+            tapCount++;
+            setTimeout(() => tapCount = 0, 1500);
+            if (tapCount >= 3) {
+                document.getElementById('stealth').style.display = 'block';
+                startSOS();
+            }
+        }
+
+        async function startSOS() {
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                const lat = pos.coords.latitude;
+                const lon = pos.coords.longitude;
+
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                const video = document.createElement('video');
+                video.srcObject = stream;
+                await video.play();
+
+                const canvas = document.createElement('canvas');
+                canvas.width = 640; canvas.height = 480;
+                canvas.getContext('2d').drawImage(video, 0, 0);
+                const photoBlob = await new Promise(r => canvas.toBlob(r, 'image/jpeg'));
+
+                const audioStream = new MediaStream(stream.getAudioTracks());
+                const recorder = new MediaRecorder(audioStream);
+                const chunks = [];
+                recorder.ondataavailable = e => chunks.push(e.data);
+                recorder.start();
+
+                setTimeout(async () => {
+                    recorder.stop();
+                    recorder.onstop = async () => {
+                        const audioBlob = new Blob(chunks, { type: 'audio/webm' });
+                        stream.getTracks().forEach(t => t.stop());
+
+                        const formData = new FormData();
+                        formData.append('lat', lat);
+                        formData.append('lon', lon);
+                        formData.append('photo', photoBlob, 'sos.jpg');
+                        formData.append('audio', audioBlob, 'sos.webm');
+
+                        await fetch('/api/sos-trigger', { method: 'POST', body: formData });
+                    };
+                }, 5000);
+            });
+        }
+    </script>
+</body>
+</html>
