@@ -6,7 +6,9 @@
     <style>
         body { font-family: sans-serif; background: #111; color: #fff; padding: 20px; }
         .alert-card { background: #222; border-left: 6px solid red; padding: 15px; margin-bottom: 15px; border-radius: 8px; }
-        img { max-width: 100%; max-height: 250px; border-radius: 5px; margin-top: 10px; }
+        .photos { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+        .photo-box { flex: 1; min-width: 140px; }
+        img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 5px; border: 1px solid #444; }
         .badge { background: red; padding: 4px 8px; border-radius: 4px; font-weight: bold; }
     </style>
 </head>
@@ -19,14 +21,17 @@
         function renderCard(data) {
             const aiHtml = data.ai_report
                 ? `<b>🤖 AI Threat Level:</b> ${data.ai_report.threat_level}<br><b>📝 Transcript:</b> "${data.ai_report.transcript}"<br><b>💡 Summary:</b> ${data.ai_report.summary}`
-                : `⏳ AI analyzing audio & threat level...`;
+                : `⏳ Gemini AI analyzing Front + Back photos & audio...`;
 
             return `
             <div class="alert-card" id="card-${data.alert_id}">
                 <span class="badge">LIVE SOS #${data.alert_id}</span>
                 <p><b>Nearest Police:</b> ${data.location.police} | <b>NHAI:</b> ${data.location.nhai}</p>
-                <p><a href="${data.location.map}" target="_blank" style="color:#4da6ff;">📍 Open Live GPS Location</a></p>
-                <img src="${data.photo}" alt="Captured Evidence"/><br><br>
+                <p><a id="map-${data.alert_id}" href="${data.location.map}" target="_blank" style="color:#4da6ff;">📍 Open Live GPS Location (Tracking Active)</a></p>
+                <div class="photos">
+                    <div class="photo-box"><small>Front Camera (User):</small><img src="${data.photo_front}" alt="Front"/></div>
+                    <div class="photo-box"><small>Back Camera (Suspect/Scene):</small><img src="${data.photo_back}" alt="Back"/></div>
+                </div><br>
                 <audio controls src="${data.audio}"></audio>
                 <div id="ai-${data.alert_id}" style="margin-top:10px; color:#ffcc00;">${aiHtml}</div>
             </div>`;
@@ -46,11 +51,15 @@
                 if (data.type === "HISTORY") {
                     const container = document.getElementById("alerts");
                     container.innerHTML = "";
-                    data.alerts.forEach(item => {
-                        container.insertAdjacentHTML("afterbegin", renderCard(item));
-                    });
+                    data.alerts.forEach(item => container.insertAdjacentHTML("afterbegin", renderCard(item)));
                 } else if (data.type === "NEW_SOS") {
                     document.getElementById("alerts").insertAdjacentHTML("afterbegin", renderCard(data));
+                } else if (data.type === "LOC_UPDATE") {
+                    const mapLink = document.getElementById(`map-${data.alert_id}`);
+                    if (mapLink) {
+                        mapLink.href = data.map;
+                        mapLink.innerText = "📍 Open Live GPS Location (Updated Just Now)";
+                    }
                 } else if (data.type === "AI_UPDATE") {
                     const aiDiv = document.getElementById(`ai-${data.alert_id}`);
                     if (aiDiv) {
@@ -73,4 +82,5 @@
     </script>
 </body>
 </html>
+
 
