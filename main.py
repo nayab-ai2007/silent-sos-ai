@@ -75,7 +75,7 @@ def analyze_multimodal_sos(
         - "summary": 1-line description combining what is visible in the photo and heard in the audio
         """
     response = ai_client.models.generate_content(
-        model="gemini-flash-latest",
+        model="gemini-3.5-flash-latest",
         contents=[
             types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
             types.Part.from_bytes(data=aud_bytes, mime_type="audio/webm"),
