@@ -3,9 +3,10 @@ import os
 import uuid
 from fastapi import BackgroundTasks, FastAPI, File, Form, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from groq import Groq
+from google import genai
+from google.genai import types
 import requests
 
 app = FastAPI()
@@ -20,7 +21,8 @@ app.add_middleware(
 os.makedirs("uploads", exist_ok=True)
 app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
-client = Groq(api_key=os.environ.get("GROQ_API_KEY", "YOUR_GROQ_API_KEY"))
+GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "")
+ai_client = genai.Client(api_key=GEMINI_KEY) if GEMINI_KEY else None
 
 active_dashboards: list[WebSocket] = []
 alerts_history: list[dict] = []
@@ -51,34 +53,46 @@ def get_nearest_help(lat: float, lon: float):
   }
 
 
-def analyze_distress(audio_path: str, location_info: dict):
-  try:
-    with open(audio_path, "rb") as file:
-      transcription = client.audio.transcriptions.create(
-          file=(audio_path, file.read()),
-          model="whisper-large-v3-turbo",
-      )
-    spoken_text = transcription.text
-
-    prompt = f"""
-        Emergency SOS Audio Transcript: "{spoken_text}"
-        Location: {location_info}
-        Analyze threat and return strictly JSON:
-        {{"threat_level": "CRITICAL/HIGH/MODERATE", "summary": "1 line summary"}}
-        """
-    chat = client.chat.completions.create(
-        messages=[{"role": "user", "content": prompt}],
-        model="llama-3.1-8b-instant",
-        response_format={"type": "json_object"},
-    )
-    report = json.loads(chat.choices[0].message.content)
-    report["transcript"] = spoken_text
-    return report
-  except Exception:
+def analyze_multimodal_sos(
+    photo_path: str, audio_path: str, location_info: dict
+):
+  if not ai_client:
     return {
         "threat_level": "HIGH",
-        "summary": "Audio captured, manual check needed.",
-        "transcript": "AI key not set or audio unclear",
+        "transcript": "Gemini API key not added yet",
+        "summary": "Photo & audio captured. Manual review required.",
+    }
+  try:
+    with open(photo_path, "rb") as f:
+      img_bytes = f.read()
+    with open(audio_path, "rb") as f:
+      aud_bytes = f.read()
+
+    prompt = f"""
+        You are an Emergency AI Triage System. Analyze this captured SOS photo and audio clip.
+        Location Info: {location_info}
+        Return strictly valid JSON with these 3 keys:
+        - "threat_level": "CRITICAL", "HIGH", or "MODERATE"
+        - "transcript": exact words spoken in Hindi/English from audio (or "Background noise/silence")
+        - "summary": 1-line description combining what is visible in the photo and heard in the audio
+        """
+    response = ai_client.models.generate_content(
+        model="gemini-2.5-flash",
+        contents=[
+            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+            types.Part.from_bytes(data=aud_bytes, mime_type="audio/webm"),
+            prompt,
+        ],
+        config=types.GenerateContentConfig(
+            response_mime_type="application/json"
+        ),
+    )
+    return json.loads(response.text)
+  except Exception as e:
+    return {
+        "threat_level": "HIGH",
+        "transcript": "Audio/Image captured",
+        "summary": f"AI Note: {str(e)[:80]}",
     }
 
 
@@ -91,10 +105,10 @@ async def broadcast_alert(data: dict):
         active_dashboards.remove(ws)
 
 
-async def run_ai_background(
-    alert_id: str, audio_path: str, location_info: dict
+async def process_background_tasks(
+    alert_id: str, photo_path: str, audio_path: str, location_info: dict
 ):
-  ai_report = analyze_distress(audio_path, location_info)
+  ai_report = analyze_multimodal_sos(photo_path, audio_path, location_info)
   for item in alerts_history:
     if item["alert_id"] == alert_id:
       item["ai_report"] = ai_report
@@ -102,6 +116,18 @@ async def run_ai_background(
   await broadcast_alert(
       {"type": "AI_UPDATE", "alert_id": alert_id, "ai_report": ai_report}
   )
+
+
+@app.get("/manifest.json")
+async def get_manifest():
+  return JSONResponse({
+      "name": "Calculator",
+      "short_name": "Calculator",
+      "start_url": "/sos",
+      "display": "standalone",
+      "background_color": "#000000",
+      "theme_color": "#000000",
+  })
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -159,6 +185,9 @@ async def trigger_sos(
   alerts_history.append(alert_data)
 
   await broadcast_alert(alert_data)
-  background_tasks.add_task(run_ai_background, alert_id, audio_path, loc_info)
+  background_tasks.add_task(
+      process_background_tasks, alert_id, photo_path, audio_path, loc_info
+  )
   return {"status": "SENT", "alert_id": alert_id}
+
 
