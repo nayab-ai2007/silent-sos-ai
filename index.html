@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI SOS Control Room</title>
+    <style>
+        body { font-family: sans-serif; background: #111; color: #fff; padding: 20px; }
+        .alert-card { background: #222; border-left: 6px solid red; padding: 15px; margin-bottom: 15px; border-radius: 8px; }
+        img { max-width: 100%; max-height: 250px; border-radius: 5px; margin-top: 10px; }
+        .badge { background: red; padding: 4px 8px; border-radius: 4px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h2>🚨 Live Emergency & Highway SOS Control Room</h2>
+    <p>Status: <span id="status" style="color:lime;">Live Auto-Sync Active...</span></p>
+    <div id="alerts"></div>
+
+    <script>
+        function renderCard(data) {
+            const aiHtml = data.ai_report
+                ? `<b>🤖 AI Threat Level:</b> ${data.ai_report.threat_level}<br><b>📝 Transcript:</b> "${data.ai_report.transcript}"<br><b>💡 Summary:</b> ${data.ai_report.summary}`
+                : `⏳ Gemini AI analyzing photo & audio...`;
+
+            return `
+            <div class="alert-card">
+                <span class="badge">LIVE SOS #${data.alert_id}</span>
+                <p><b>Nearest Police:</b> ${data.location.police} | <b>NHAI:</b> ${data.location.nhai}</p>
+                <p><a href="${data.location.map}" target="_blank" style="color:#4da6ff;">📍 Open Live GPS Location</a></p>
+                <img src="${data.photo}" alt="Captured Evidence"/><br><br>
+                <audio controls src="${data.audio}"></audio>
+                <div style="margin-top:10px; color:#ffcc00;">${aiHtml}</div>
+            </div>`;
+        }
+
+        async function loadAlerts() {
+            try {
+                const res = await fetch('/api/alerts');
+                const data = await res.json();
+                const container = document.getElementById("alerts");
+                if (data.alerts.length === 0) {
+                    container.innerHTML = "<p style='color:#888;'>Waiting for SOS trigger...</p>";
+                } else {
+                    container.innerHTML = [...data.alerts].reverse().map(renderCard).join("");
+                }
+            } catch (e) {}
+        }
+
+        setInterval(loadAlerts, 3000);
+        loadAlerts();
+    </script>
+</body>
+</html>
