@@ -74,18 +74,46 @@ def analyze_multimodal_sos(
         - "transcript": exact words spoken in Hindi/English from audio (or "Background noise/silence")
         - "summary": 1-line description combining what is visible in the photo and heard in the audio
         """
-    response = ai_client.models.generate_content(
-        model="gemini-3.5-flash-latest",
-        contents=[
-            types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
-            types.Part.from_bytes(data=aud_bytes, mime_type="audio/webm"),
-            prompt,
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json"
-        ),
-    )
-    return json.loads(response.text)
+
+    # Automatically try available models until one succeeds
+    candidate_models = [
+        "gemini-2.5-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3-flash-preview",
+        "gemini-2.0-flash",
+    ]
+    for m in ai_client.models.list():
+      if "flash" in m.name and "generateContent" in (
+          m.supported_actions or []
+      ):
+        clean_name = m.name.replace("models/", "")
+        if clean_name not in candidate_models:
+          candidate_models.append(clean_name)
+
+    last_err = ""
+    for model_name in candidate_models:
+      try:
+        response = ai_client.models.generate_content(
+            model=model_name,
+            contents=[
+                types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
+                types.Part.from_bytes(data=aud_bytes, mime_type="audio/webm"),
+                prompt,
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json"
+            ),
+        )
+        return json.loads(response.text)
+      except Exception as e:
+        last_err = str(e)
+        continue
+
+    return {
+        "threat_level": "HIGH",
+        "transcript": "Audio/Image captured",
+        "summary": f"Model check: {last_err[:80]}",
+    }
   except Exception as e:
     return {
         "threat_level": "HIGH",
@@ -180,5 +208,6 @@ async def trigger_sos(
       process_background_tasks, alert_id, photo_path, audio_path, loc_info
   )
   return {"status": "SENT", "alert_id": alert_id}
+
 
 
