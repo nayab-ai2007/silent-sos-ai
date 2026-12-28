@@ -27,7 +27,6 @@ ai_client = genai.Client(api_key=GEMINI_KEY) if GEMINI_KEY else None
 active_dashboards: list[WebSocket] = []
 alerts_history: list[dict] = []
 
-
 def get_nearest_help(lat: float, lon: float):
   overpass_url = "https://overpass-api.de"
   query = f'[out:json];node["amenity"="police"](around:5000,{lat},{lon});out 1;'
@@ -51,7 +50,6 @@ def get_nearest_help(lat: float, lon: float):
       "map": f"https://google.com{lat},{lon}",
       "nhai": "1033",
   }
-
 
 def analyze_multimodal_sos(
     photo_path: str, audio_path: str, location_info: dict
@@ -77,7 +75,7 @@ def analyze_multimodal_sos(
         - "summary": 1-line description combining what is visible in the photo and heard in the audio
         """
     response = ai_client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-flash-latest",
         contents=[
             types.Part.from_bytes(data=img_bytes, mime_type="image/jpeg"),
             types.Part.from_bytes(data=aud_bytes, mime_type="audio/webm"),
@@ -95,7 +93,6 @@ def analyze_multimodal_sos(
         "summary": f"AI Note: {str(e)[:80]}",
     }
 
-
 async def broadcast_alert(data: dict):
   for ws in active_dashboards[:]:
     try:
@@ -103,7 +100,6 @@ async def broadcast_alert(data: dict):
     except Exception:
       if ws in active_dashboards:
         active_dashboards.remove(ws)
-
 
 async def process_background_tasks(
     alert_id: str, photo_path: str, audio_path: str, location_info: dict
@@ -117,7 +113,6 @@ async def process_background_tasks(
       {"type": "AI_UPDATE", "alert_id": alert_id, "ai_report": ai_report}
   )
 
-
 @app.get("/manifest.json")
 async def get_manifest():
   return JSONResponse({
@@ -129,18 +124,15 @@ async def get_manifest():
       "theme_color": "#000000",
   })
 
-
 @app.get("/", response_class=HTMLResponse)
 async def get_dashboard():
   with open("index.html", "r", encoding="utf-8") as f:
     return f.read()
 
-
 @app.get("/sos", response_class=HTMLResponse)
 async def get_trigger():
   with open("trigger.html", "r", encoding="utf-8") as f:
     return f.read()
-
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
@@ -153,7 +145,6 @@ async def websocket_endpoint(websocket: WebSocket):
   except Exception:
     if websocket in active_dashboards:
       active_dashboards.remove(websocket)
-
 
 @app.post("/api/sos-trigger")
 async def trigger_sos(
