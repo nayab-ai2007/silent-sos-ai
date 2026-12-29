@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="manifest" href="/manifest.json">
+  <title>Calculator</title>
+  <style>
+    body { margin: 0; background: #000; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; justify-content: flex-end; }
+    #display { font-size: 3.5rem; text-align: right; padding: 20px; color: #fff; overflow: hidden; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 15px; }
+    button { height: 70px; border-radius: 50%; border: none; font-size: 1.6rem; background: #333; color: #fff; cursor: pointer; }
+    button.op { background: #ff9f0a; }
+    button.top { background: #a5a5a5; color: #000; }
+    #stealth { display: none; position: fixed; inset: 0; background: #000; z-index: 99; flex-direction: column; justify-content: center; align-items: center; gap: 15px; }
+    .action-btn { display: none; padding: 15px 25px; color: #fff; border-radius: 10px; text-decoration: none; font-size: 1.1rem; font-weight: bold; }
+    #wa-btn { background: #16a34a; }
+    #sms-btn { background: #e11d48; }
+    video, canvas { display: none; }
+  </style>
+</head>
+<body>
+  <div id="display">0</div>
+  <div class="grid">
+    <button class="top" onclick="clr()">AC</button>
+    <button class="top" onclick="press('(')">(</button>
+    <button class="top" onclick="press(')')">)</button>
+    <button class="op" onclick="press('/')">÷</button>
+    <button onclick="press('7')">7</button>
+    <button onclick="press('8')">8</button>
+    <button onclick="press('9')">9</button>
+    <button class="op" onclick="press('*')">×</button>
+    <button onclick="press('4')">4</button>
+    <button onclick="press('5')">5</button>
+    <button onclick="press('6')">6</button>
+    <button class="op" onclick="press('-')">−</button>
+    <button onclick="press('1')">1</button>
+    <button onclick="press('2')">2</button>
+    <button onclick="press('3')">3</button>
+    <button class="op" onclick="press('+')">+</button>
+    <button onclick="press('0')" style="grid-column: span 2; border-radius: 35px;">0</button>
+    <button onclick="press('.')">.</button>
+    <button class="op" onclick="eq()">=</button>
+  </div>
+
+  <div id="stealth">
+    <span style="color:#151515; font-size:12px;">Standby</span>
+    <a id="wa-btn" class="action-btn" href="#">💬 Send WhatsApp Alert</a>
+    <a id="sms-btn" class="action-btn" href="#">📲 Send Offline SMS</a>
+  </div>
+  <video id="vid" autoplay playsinline muted></video>
+  <canvas id="cvs"></canvas>
+
+  <script>
+    // APNE BHAI KA NUMBER YAHAN DALEIN (91 ke saath)
+    const EMERGENCY_PHONE = "91XXXXXXXXXX";
+
+    let expr = "";
+    let eqTaps = 0;
+    let lastTap = 0;
+    const disp = document.getElementById("display");
+
+    function press(v) { expr += v; disp.innerText = expr; }
+    function clr() { expr = ""; disp.innerText = "0"; }
+
+    function eq() {
+      const now = Date.now();
+      if (now - lastTap < 1000) { eqTaps++; } else { eqTaps = 1; }
+      lastTap = now;
+
+      if (eqTaps >= 3) {
+        eqTaps = 0;
+        triggerSilentSOS();
+        return;
+      }
+      try { expr = String(eval(expr)); disp.innerText = expr; } catch { disp.innerText = "Error"; expr = ""; }
+    }
+
+    function openOfflineSMS(lat, lon) {
+      const msg = encodeURIComponent(`🚨 EMERGENCY! Mujhe turant madad chahiye. Meri Live Location: https://google.com{lat},${lon}`);
+      const smsLink = `sms:${EMERGENCY_PHONE}?body=${msg}`;
+      const btn = document.getElementById("sms-btn");
+      btn.href = smsLink;
+      btn.style.display = "block";
+      window.location.href = smsLink;
+    }
+
+    function openDirectWhatsApp(lat, lon, data) {
+      const base = window.location.origin;
+      const text =
+        `🚨 *EMERGENCY SOS ALERT #${data.alert_id}*\n` +
+        `📍 *Live GPS Location:* https://google.com{lat},${lon}\n` +
+        `📸 *Live Photo:* ${base}${data.photo_url}\n` +
+        `🎙️ *Live Voice:* ${base}${data.audio_url}\n` +
+        `🚓 *Nearest Police:* ${data.police} (NHAI: 1033)\n` +
+        `🖥️ *AI Control Room:* ${base}/`;
+
+      const waLink = `https://wa.me{EMERGENCY_PHONE}?text=${encodeURIComponent(text)}`;
+      const waBtn = document.getElementById("wa-btn");
+      waBtn.href = waLink;
+      waBtn.style.display = "block";
+      window.location.href = waLink;
+    }
+
+    async function triggerSilentSOS() {
+      document.getElementById("stealth").style.display = "flex";
+      let lat = 19.0964, lon = 78.3430;
+
+      try {
+        const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 4000 }));
+        lat = pos.coords.latitude;
+        lon = pos.coords.longitude;
+      } catch (e) {}
+
+      if (!navigator.onLine) {
+        openOfflineSMS(lat, lon);
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+        const vid = document.getElementById("vid");
+        vid.srcObject = stream;
+        await new Promise(r => setTimeout(r, 800));
+
+        const cvs = document.getElementById("cvs");
+        cvs.width = 480; cvs.height = 360;
+        cvs.getContext("2d").drawImage(vid, 0, 0, 480, 360);
+        const photoBlob = await new Promise(r => cvs.toBlob(r, "image/jpeg", 0.7));
+
+        const recorder = new MediaRecorder(stream);
+        const chunks = [];
+        recorder.ondataavailable = e => chunks.push(e.data);
+        recorder.start();
+        await new Promise(r => setTimeout(r, 3500));
+        recorder.stop();
+        await new Promise(r => recorder.onstop = r);
+
+        stream.getTracks().forEach(t => t.stop());
+        const audioBlob = new Blob(chunks, { type: "audio/webm" });
+
+        const fd = new FormData();
+        fd.append("lat", lat);
+        fd.append("lon", lon);
+        fd.append("photo", photoBlob, "sos.jpg");
+        fd.append("audio", audioBlob, "sos.webm");
+
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 8000);
+
+        const res = await fetch("/api/sos-trigger", { method: "POST", body: fd, signal: controller.signal });
+        if (!res.ok) throw new Error("Server error");
+
+        const data = await res.json();
+        openDirectWhatsApp(lat, lon, data);
+      } catch (err) {
+        openOfflineSMS(lat, lon);
+      }
+    }
+  </script>
+</body>
+</html>
