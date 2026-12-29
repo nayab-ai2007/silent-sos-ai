@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI SOS Control Room</title>
+    <style>
+        body { font-family: sans-serif; background: #111; color: #fff; padding: 20px; }
+        .alert-card { background: #222; border-left: 6px solid red; padding: 15px; margin-bottom: 15px; border-radius: 8px; }
+        img { max-width: 100%; max-height: 250px; border-radius: 5px; margin-top: 10px; }
+        .badge { background: red; padding: 4px 8px; border-radius: 4px; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h2>🚨 Live Emergency & Highway SOS Control Room</h2>
+    <p>Status: <span id="status" style="color:lime;">Connected & Listening...</span></p>
+    <div id="alerts"></div>
+
+    <script>
+        function renderCard(data) {
+            const aiHtml = data.ai_report
+                ? `<b>🤖 AI Threat Level:</b> ${data.ai_report.threat_level}<br><b>📝 Transcript:</b> "${data.ai_report.transcript}"<br><b>💡 Summary:</b> ${data.ai_report.summary}`
+                : `⏳ AI analyzing photo & audio...`;
+
+            return `
+            <div class="alert-card" id="card-${data.alert_id}">
+                <span class="badge">LIVE SOS #${data.alert_id}</span>
+                <p><b>Nearest Police:</b> ${data.location.police} | <b>NHAI:</b> ${data.location.nhai}</p>
+                <p><a href="${data.location.map}" target="_blank" style="color:#4da6ff;">📍 Open Live GPS Location</a></p>
+                <img src="${data.photo}" alt="Captured Evidence"/><br><br>
+                <audio controls src="${data.audio}"></audio>
+                <div id="ai-${data.alert_id}" style="margin-top:10px; color:#ffcc00;">${aiHtml}</div>
+            </div>`;
+        }
+
+        function connectWS() {
+            const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const ws = new WebSocket(`${protocol}//${location.host}/ws`);
+
+            ws.onopen = () => {
+                document.getElementById("status").innerText = "Connected & Listening...";
+                document.getElementById("status").style.color = "lime";
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === "HISTORY") {
+                    const container = document.getElementById("alerts");
+                    container.innerHTML = "";
+                    data.alerts.forEach(item => {
+                        container.insertAdjacentHTML("afterbegin", renderCard(item));
+                    });
+                } else if (data.type === "NEW_SOS") {
+                    document.getElementById("alerts").insertAdjacentHTML("afterbegin", renderCard(data));
+                } else if (data.type === "AI_UPDATE") {
+                    const aiDiv = document.getElementById(`ai-${data.alert_id}`);
+                    if (aiDiv) {
+                        aiDiv.innerHTML = `
+                            <b>🤖 AI Threat Level:</b> ${data.ai_report.threat_level}<br>
+                            <b>📝 Transcript:</b> "${data.ai_report.transcript}"<br>
+                            <b>💡 Summary:</b> ${data.ai_report.summary}
+                        `;
+                    }
+                }
+            };
+
+            ws.onclose = () => {
+                document.getElementById("status").innerText = "Reconnecting...";
+                document.getElementById("status").style.color = "orange";
+                setTimeout(connectWS, 2000);
+            };
+        }
+        connectWS();
+    </script>
+</body>
+</html>
