@@ -33,7 +33,7 @@
 
         function triggerCheck() {
             tapCount++;
-            setTimeout(() => tapCount = 0, 1500);
+            setTimeout(() => tapCount = 0, 15000);
             if (tapCount >= 3) {
                 document.getElementById('stealth').style.display = 'block';
                 startSOS();
