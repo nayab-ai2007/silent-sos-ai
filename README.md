@@ -18,3 +18,33 @@ A real-time, stealth-triggered personal & highway safety system powered by **Fas
 - **Geolocation:** OpenStreetMap Overpass API
 - **Frontend:** HTML5, JavaScript, MediaDevices API, Progressive Web App (PWA)
 - **Deployment:** Render Cloud
+## 🏗️ System Architecture
+
+```text
++-----------------------------------------------------------------------+
+
+|                        CLIENT LAYER (Mobile PWA)                      |
+|  [Disguised Calculator UI] ---> (3x '=' Rapid Tap Trigger)            |
+|         │                                                             |
+|         ├──► Stealth Black Screen Overlay                             |
+|         ├──► HTML5 Geolocation API (Live GPS Coordinates)             |
+|         └──► MediaDevices API (Silent Photo + 15s Audio Capture)      |
++-----------------------------------+-----------------------------------+
+                                    │ HTTPS POST (Multipart Form-Data)
+                                    ▼
++-----------------------------------------------------------------------+
+
+|                     BACKEND & AI LAYER (FastAPI)                      |
+|  [/api/sos-trigger Endpoint]                                          |
+|         │                                                             |
+|         ├──► 1. Geospatial Lookup (OpenStreetMap Overpass API)        |
+|         │       └──► Finds Nearest Police Station (5km) & NHAI 1033   |
+|         │                                                             |
+|         ├──► 2. Instant Real-Time Broadcast (WebSockets /ws)          |
+|         │       └──► Pushes Photo, Audio & Map Link to Control Room   |
+|         │                                                             |
+|         └──► 3. Async Background AI Triage (Google Gemini)            |
+|                 ├──► Multimodal Vision + Audio Analysis               |
+|                 └──► Outputs Threat Level, Transcript & Summary       |
++-----------------------------------------------------------------------+
+```
